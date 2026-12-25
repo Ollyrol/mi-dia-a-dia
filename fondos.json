@@ -1,0 +1,9 @@
+{
+  "IE00B5BMR087": {"nombre": "S&P 500 (iShares Core)", "corto": "S&P 500", "tipo": "etf", "simbolo": "SXR8.DE"},
+  "IE00B3XXRP09": {"nombre": "S&P 500 (Vanguard)", "corto": "S&P 500", "tipo": "etf", "simbolo": "VUSA.DE"},
+  "IE00B4L5Y983": {"nombre": "MSCI World (iShares Core)", "corto": "MSCI World", "tipo": "etf", "simbolo": "EUNL.DE"},
+  "IE00BJ0KDQ92": {"nombre": "MSCI World (Xtrackers)", "corto": "MSCI World", "tipo": "etf", "simbolo": "XDWD.DE"},
+  "IE00BYX5NX33": {"nombre": "Fidelity MSCI World", "corto": "MSCI World", "tipo": "fondo", "simbolo": "0P0001CLDK.F"},
+  "IE00BK5BQT80": {"nombre": "FTSE All-World (Vanguard)", "corto": "FTSE All-World", "tipo": "etf", "simbolo": "VWCE.DE"},
+  "IE00B4L5YC18": {"nombre": "MSCI Emerging Markets (iShares)", "corto": "MSCI Emerging Markets", "tipo": "etf", "simbolo": "EUNM.DE"}
+}

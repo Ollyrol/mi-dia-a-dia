@@ -1,0 +1,7 @@
+*.txt
+*.pdf
+*.csv
+*.xlsx
+copia*
+mi-dia-a-dia-*
+!vendor/*.txt

@@ -1,0 +1,41 @@
+name: Publicar
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "19 6 * * 2-6"
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: publicar
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pagina.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Actualizar cotizaciones
+        if: github.event_name != 'push'
+        run: |
+          python3 scripts/cotizar.py
+          git add cotizaciones.json
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Actualiza cotizaciones"
+            git push
+          fi
+      - name: Preparar la web
+        run: |
+          mkdir sitio
+          cp -r index.html app.css app.js almacen.js sw.js fondos.json cotizaciones.json manifest.webmanifest iconos vendor sitio/
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: sitio
+      - id: pagina
+        uses: actions/deploy-pages@v5
