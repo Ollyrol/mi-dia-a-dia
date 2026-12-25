@@ -33,7 +33,7 @@ jobs:
       - name: Preparar la web
         run: |
           mkdir sitio
-          cp -r index.html app.css app.js almacen.js sw.js fondos.json cotizaciones.json manifest.webmanifest iconos vendor sitio/
+          cp -r index.html app.css app.js animaciones.js almacen.js sw.js fondos.json cotizaciones.json manifest.webmanifest iconos vendor sitio/
       - uses: actions/upload-pages-artifact@v5
         with:
           path: sitio

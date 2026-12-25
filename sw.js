@@ -1,5 +1,5 @@
 // Deja la app disponible sin conexión. Primero la red, para tener siempre la última versión; si no responde, lo guardado.
-const V='v1',BASE=['./','index.html','app.css','app.js','almacen.js','fondos.json','manifest.webmanifest','iconos/icono.svg','iconos/icono-192.png','vendor/pdf.min.mjs','vendor/pdf.worker.min.mjs'];
+const V='v2',BASE=['./','index.html','app.css','app.js','animaciones.js','almacen.js','fondos.json','manifest.webmanifest','iconos/icono.svg','iconos/icono-192.png','vendor/pdf.min.mjs','vendor/pdf.worker.min.mjs'];
 addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(BASE)).then(()=>skipWaiting())));
 addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V&&x.startsWith('v')).map(x=>caches.delete(x)))).then(()=>clients.claim())));
 const guarda=async(q,r)=>{if(r.ok)await(await caches.open(V)).put(q,r.clone());return r};
