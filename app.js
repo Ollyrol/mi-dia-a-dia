@@ -342,12 +342,12 @@ function pintaDisp(){const sa=fin.saldo,v=!!sa&&fin.colchon>0&&fm===today().slic
   const M=today().slice(0,7),{pend,nom,d}=cuenta(M);
   $('fdl').textContent=d<0?'Te falta para el colchón':`Puedes gastar hasta el ${ultimo(M)}/${M.slice(5)}`;$('fdv').textContent=eur(Math.abs(d));$('fdv').className=d<0?'red':'';}
 // Semanas (de lunes a domingo) del mes natural que se ve, cada una con lo gastado sobre lo disponible. El total del mes (lo ya gastado más lo que queda)
-// menos lo gastado en semanas cerradas se reparte entre las que faltan, según sus días. La semana en curso reserva su parte. Los gastos previstos con fecha ya están descontados y no cuentan aquí
+// menos lo gastado en semanas cerradas se reparte entre las que faltan, según sus días. La semana en curso reserva su parte. Los gastos previstos con fecha ya están descontados y no cuentan aquí. Lo gastado son solo los cargos: el dinero que entra (un Bizum, una devolución) sube lo disponible, no borra lo gastado
 function pintaSem(){const hoy=today(),M=hoy.slice(0,7),v=!!fin.saldo&&fin.colchon>0&&fm>=M;$('mw').hidden=!v;if(!v)return;
   let libre;if(fm===M)libre=cuenta(M).d;else{const c=cuenta(fm);libre=c.nom-c.pend+Math.min(0,cuenta(M).d)}
   const plan=new Set();for(const p of fin.previstos||[])if(p.d&&!p.m){const x=MV.find(y=>!plan.has(y)&&y.a===Math.round(p.a*100)&&y.d>=p.desde);if(x)plan.add(x)}
   const n=ultimo(fm),dia=d=>`${fm}-${String(d).padStart(2,'0')}`,sem=[];
-  for(let d=1;d<=n;){const h=Math.min(n,d+(7-D(dia(d)).getUTCDay())%7);sem.push({a:d,b:h,g:Math.max(0,-tot(MV.filter(x=>x.d>=dia(d)&&x.d<=dia(h)&&VAR.includes(x.c)&&!isF(x)&&!plan.has(x))))});d=h+1}
+  for(let d=1;d<=n;){const h=Math.min(n,d+(7-D(dia(d)).getUTCDay())%7);sem.push({a:d,b:h,g:-tot(MV.filter(x=>x.a<0&&x.d>=dia(d)&&x.d<=dia(h)&&VAR.includes(x.c)&&!isF(x)&&!plan.has(x)))});d=h+1}
   const total=libre+sem.reduce((t,w)=>t+w.g,0);let queda=total,dias=n;
   $('mw').replaceChildren(...sem.map(w=>{const pasada=dia(w.b)<hoy,actual=!pasada&&dia(w.a)<=hoy,k=w.b-w.a+1,cupo=queda*k/dias;
     queda-=pasada?w.g:actual?Math.max(w.g,cupo):cupo;dias-=k;
