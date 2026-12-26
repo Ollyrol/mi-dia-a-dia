@@ -211,7 +211,11 @@ const SUB={cafe:{de:'bares',n:'Café'}},esCafe=x=>x.c==='bares'&&/\b(cafe|cafete
 function join(){const c=new Map(cambios.map(x=>[x.id,x.c])),r=new Map(reglas.map(x=>[x.m,x.c]));
   MV=[...meses.flatMap(x=>x.items||[]).map(x=>({...x,c:c.get(x.i)||r.get(x.m)||(esCafe(x)?'cafe':x.c)})),...manual.map(x=>({...x,i:x.id,man:true}))].map(x=>SUB[x.c]?{...x,c:SUB[x.c].de,sub:x.c}:x).filter(x=>isD(x.d)&&CAT[x.c]&&Number.isFinite(x.a)).sort((a,b)=>a.d<b.d?1:-1);
   NOM=new Map();for(const x of MV)if(x.c==='nomina'&&x.a>0){const g=+x.d.slice(8),m=x.d.slice(0,7);if(g>=23)NOM.set(mas1(m),x.d);else if(g<=5&&!(NOM.get(m)<x.d))NOM.set(m,x.d)}
-  for(const x of MV)x.p=per(x.d)}
+  for(const x of MV)x.p=per(x.d);
+  MV=MV.flatMap(partes)}
+// Un solo pago que cubre dos gastos fijos: si el importe es justo la suma del fijo de ese comercio y otro del mes sin pagar, cuenta como dos. Lo guardado no cambia (o es el movimiento original)
+function partes(x){if(x.a>=0||x.man)return[x];const F=(fin?.fijos||[]).filter(f=>vig(f,x.p)),c=f=>Math.round(f.a*100),f=F.find(f=>f.m&&f.m===x.m&&f.c===x.c&&c(f)<-x.a);if(!f)return[x];
+  const g=F.find(g=>g!==f&&g.m&&c(f)+c(g)===-x.a&&!MV.some(y=>y.p===x.p&&y.a<0&&y.m===g.m&&y.c===g.c));return g?[{...x,a:-c(f),o:x},{...x,a:-c(g),m:g.m,c:g.c,o:x}]:[x]}
 // Extractos de cuenta en PDF. Se añaden los movimientos que faltan; los ya guardados no se tocan.
 const MES3={ene:1,feb:2,mar:3,abr:4,may:5,jun:6,jul:7,ago:8,sep:9,sept:9,oct:10,nov:11,dic:12};
 // Reglas generales para clasificar cada movimiento. Las propias van en los datos, nunca en el código:
@@ -345,7 +349,7 @@ function pintaDisp(){const sa=fin.saldo,v=!!sa&&fin.colchon>0&&fm===today().slic
 // menos lo gastado en semanas cerradas se reparte entre las que faltan, según sus días. La semana en curso reserva su parte. Los gastos previstos con fecha ya están descontados y no cuentan aquí. Lo gastado son solo los cargos: el dinero que entra (un Bizum, una devolución) sube lo disponible, no borra lo gastado
 function pintaSem(){const hoy=today(),M=hoy.slice(0,7),v=!!fin.saldo&&fin.colchon>0&&fm>=M;$('mw').hidden=!v;if(!v)return;
   let libre;if(fm===M)libre=cuenta(M).d;else{const c=cuenta(fm);libre=c.nom-c.pend+Math.min(0,cuenta(M).d)}
-  const plan=new Set();for(const p of fin.previstos||[])if(p.d&&!p.m){const x=MV.find(y=>!plan.has(y)&&y.a===Math.round(p.a*100)&&y.d>=p.desde);if(x)plan.add(x)}
+  const plan=new Set();for(const p of fin.previstos||[])if(p.d&&!p.m){const x=MV.find(y=>!plan.has(y)&&y.a===Math.round(p.a*100)&&y.d>=p.desde&&!isF(y));if(x)plan.add(x)}
   const n=ultimo(fm),dia=d=>`${fm}-${String(d).padStart(2,'0')}`,sem=[];
   for(let d=1;d<=n;){const h=Math.min(n,d+(7-D(dia(d)).getUTCDay())%7);sem.push({a:d,b:h,g:-tot(MV.filter(x=>x.a<0&&x.d>=dia(d)&&x.d<=dia(h)&&VAR.includes(x.c)&&!isF(x)&&!plan.has(x)))});d=h+1}
   const total=libre+sem.reduce((t,w)=>t+w.g,0);let queda=total,dias=n;
@@ -354,8 +358,8 @@ function pintaSem(){const hoy=today(),M=hoy.slice(0,7),v=!!fin.saldo&&fin.colcho
     const q=Math.max(0,cupo),pasado=w.g>q+.5,t=w.a===w.b?`${w.a}`:`${w.a}–${w.b}`,bar=el('i');const lleno=(pasado?100:q>0?w.g/q*100:0)+'%';bar.style.width=lleno;bar.style.setProperty('--p',lleno);
     const li=el('li',{className:(actual?'hoy':pasada?'old':'')+(pasado?' over':'')},el('span',{textContent:t}),el('strong',{},el('b',{textContent:e0(w.g)})),el('small',{textContent:`de ${e0(q)}`}),el('em',{},bar));
     li.setAttribute('aria-label',`${t} de ${mshort(fm)}: gastado ${e0(w.g)} de ${e0(q)} disponibles`);return li}))}
-// Previstos con fecha (d): cuentan en el mes de nómina y en el mes natural de esa fecha, y desaparecen cuando entra un cargo del mismo importe desde que se apuntaron (desde). Sin fecha, p es el mes
-const pvPer=v=>v.d?per(v.d):v.p,pvMes=v=>v.d?v.d.slice(0,7):v.p,llego=(v,l)=>v.d&&!v.m?MV.some(x=>x.a===Math.round(v.a*100)&&x.d>=v.desde):l.some(x=>v.m?x.m===v.m:x.c===v.c);
+// Previstos con fecha (d): cuentan en el mes de nómina y en el mes natural de esa fecha, y desaparecen cuando entra un cargo del mismo importe, que no sea de un gasto fijo, desde que se apuntaron (desde). Sin fecha, p es el mes
+const pvPer=v=>v.d?per(v.d):v.p,pvMes=v=>v.d?v.d.slice(0,7):v.p,llego=(v,l)=>v.d&&!v.m?MV.some(x=>x.a===Math.round(v.a*100)&&x.d>=v.desde&&!isF(x)):l.some(x=>v.m?x.m===v.m:x.c===v.c);
 // Reembolso mensual de un fijo (f.r = {de, a}): se espera hasta que entra un ingreso de esa persona por ese importe
 const reembolso=(f,l)=>f.r&&!l.some(x=>x.m===f.r.de&&x.a===Math.round(f.r.a*100))?Math.round(f.r.a*100):0;
 const tot=l=>l.reduce((t,x)=>t+x.a,0);
@@ -447,7 +451,7 @@ function fdraw(){
 }
 const MF=['mdn','mda','mdd','mdc'];
 const signo=v=>{mv.s=v;for(const b of $('mk').children)b.setAttribute('aria-pressed',+b.dataset.s===v)};
-function mopen(x,k){
+function mopen(x,k){x=x?.o||x;
   mv={x:x||null,s:-1};const bank=x&&!x.man;$('mdt').textContent=bank?x.m:x?'Editar apunte':'Añadir movimiento';
   $('mdi').hidden=!bank;if(bank)$('mdi').replaceChildren(el('b',{textContent:(x.a>0?'+':'')+eur(x.a)}),dmy(x.d));
   $('mman').hidden=!!bank;for(const i of ['mk','mdd','mdc'])$(i).closest('label,fieldset').hidden=false;$('mdr').hidden=!bank;$('mdel').hidden=!x?.man;$('mdall').checked=!!k?.all;if(bank)$('mdr').lastElementChild.textContent=`Cambiar todos los de «${x.m}», también los futuros`;
