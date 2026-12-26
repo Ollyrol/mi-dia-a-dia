@@ -208,8 +208,16 @@ const mas1=(m,n=1)=>{const d=D(m+'-01');d.setUTCMonth(d.getUTCMonth()+n);return 
 const per=d=>{const m=d.slice(0,7),n=mas1(m);return d>=ini(n)?n:d<ini(m)?mas1(m,-1):m};
 // Subcategorías: se guardan con su propia clave y suman en su categoría. Las cafeterías se reconocen por el nombre si no hay una regla para ellas
 const SUB={cafe:{de:'bares',n:'Café'}},esCafe=x=>x.c==='bares'&&/\b(cafe|cafeteria|coffee|starbucks)\b/.test(plain(x.m));
+// Lo apuntado a mano se empareja con el movimiento del extracto del mismo importe (de un día antes a diez después): desde entonces solo cuenta el del extracto
+let MAN=[];
+const dias=(a,b)=>(D(b)-D(a))/864e5;
+function empareja(B){const par=new Map(),sueltos=[];for(const m of [...manual].sort((a,b)=>a.d<b.d?-1:1)){let x=null;for(const y of B)if(y.a===m.a&&!par.has(y)){const n=dias(m.d,y.d);if(n>=-1&&n<=10&&(!x||Math.abs(n)<Math.abs(dias(m.d,x.d))))x=y}
+  if(x)par.set(x,m);else sueltos.push(m)}return{par,sueltos}}
+// Apuntado a mano hasta el día h que el extracto aún no trae. Pasados diez días del apunte se da por pagado de otra forma y no toca el saldo
+const sinCargar=h=>tot(MAN.filter(x=>isD(x.d)&&CAT[x.c]&&x.d<=h&&dias(x.d,fin.saldo.d)<=10));
 function join(){const c=new Map(cambios.map(x=>[x.id,x.c])),r=new Map(reglas.map(x=>[x.m,x.c]));
-  MV=[...meses.flatMap(x=>x.items||[]).map(x=>({...x,c:c.get(x.i)||r.get(x.m)||(esCafe(x)?'cafe':x.c)})),...manual.map(x=>({...x,i:x.id,man:true}))].map(x=>SUB[x.c]?{...x,c:SUB[x.c].de,sub:x.c}:x).filter(x=>isD(x.d)&&CAT[x.c]&&Number.isFinite(x.a)).sort((a,b)=>a.d<b.d?1:-1);
+  const B=meses.flatMap(x=>x.items||[]),{par,sueltos}=empareja(B);MAN=sueltos;
+  MV=[...B.map(x=>({...x,c:c.get(x.i)||r.get(x.m)||(x.c==='otros'&&par.get(x)?.c)||(esCafe(x)?'cafe':x.c)})),...sueltos.map(x=>({...x,i:x.id,man:true}))].map(x=>SUB[x.c]?{...x,c:SUB[x.c].de,sub:x.c}:x).filter(x=>isD(x.d)&&CAT[x.c]&&Number.isFinite(x.a)).sort((a,b)=>a.d<b.d?1:-1);
   NOM=new Map();for(const x of MV)if(x.c==='nomina'&&x.a>0){const g=+x.d.slice(8),m=x.d.slice(0,7);if(g>=23)NOM.set(mas1(m),x.d);else if(g<=5&&!(NOM.get(m)<x.d))NOM.set(m,x.d)}
   for(const x of MV)x.p=per(x.d);
   MV=MV.flatMap(partes)}
@@ -334,14 +342,14 @@ function grafica(c,l,nombre){if(l.length<2){c.replaceChildren(el('p',{className:
     ...l.map((x,i)=>{const ext=!i||i===l.length-1;return s('g',{},s('circle',{cx:X(x.d),cy:Y(x.v),r:ext?4:2,fill:'var(--link)'}),s('circle',{cx:X(x.d),cy:Y(x.v),r:8,fill:'transparent'}),s('title',{},dmy(x.d)+': '+eur(x.v)))}),
     txt(0,Y(l[0].v)+18,'start',eur(l[0].v)),txt(W,Y(u.v)-9,'end',eur(u.v)),txt(0,H-3,'start',dmy(l[0].d)),txt(W,H-3,'end',dmy(u.d))))}
 function pintaSync(){$('fsy').hidden=false;$('fsb').disabled=sync.busy;
-  const sa=fin.saldo;$('fsm').replaceChildren(...(sa?['En la cuenta ',el('strong',{textContent:eur(sa.c)}),' · ']:[]),[fin.hasta?(sa?`a ${dmy(fin.hasta).slice(0,5)}`:`Extracto hasta ${dmy(fin.hasta)}`):''].filter(Boolean).join(' · '));
+  const sa=fin.saldo,ap=sa?sinCargar(today()):0;$('fsm').replaceChildren(...(sa?['En la cuenta ',el('strong',{textContent:eur(sa.c+ap)}),' · ']:[]),[fin.hasta?(sa?`a ${dmy(fin.hasta).slice(0,5)}${ap?' + apuntado':''}`:`Extracto hasta ${dmy(fin.hasta)}`):''].filter(Boolean).join(' · '));
   $('fse').textContent=[drv?.falta?`Faltan movimientos del ${dmy(drv.falta.desde)} al ${dmy(drv.falta.hasta)}.`:'',sync.st].filter(Boolean).join(' · ')}
 // Lo que se puede gastar para llegar al día 1 del mes siguiente con el colchón: saldo, menos lo que falta por pagar en el mes natural, más la nómina si aún no ha llegado este mes
 const esNom=x=>x.c==='nomina'&&x.a>0&&+x.d.slice(8)>=23,ultimo=m=>+iso(new Date(Date.UTC(+m.slice(0,4),+m.slice(5),0))).slice(8);
 function cuenta(M){const l=MV.filter(x=>x.d.startsWith(M)),fijos=(fin.fijos||[]).filter(f=>vig(f,M)).reduce((t,f)=>t+Math.max(0,Math.round(f.a*100)+tot(l.filter(x=>x.a<0&&x.c===f.c&&(!f.m||x.m===f.m)))),0),
     otros=(fin.previstos||[]).filter(p=>pvMes(p)===M&&p.a<0&&!llego(p,l)).reduce((t,p)=>t-Math.round(p.a*100),0),nom=l.some(esNom)?0:MV.find(esNom)?.a||0;
   const re=(fin.fijos||[]).filter(f=>vig(f,M)).reduce((t,f)=>t+reembolso(f,l),0);
-  return{pend:fijos+otros-re,nom,d:fin.saldo.c+nom-Math.round(fin.colchon*100)-fijos-otros+re}}
+  return{pend:fijos+otros-re,nom,d:fin.saldo.c+sinCargar(`${M}-${ultimo(M)}`)+nom-Math.round(fin.colchon*100)-fijos-otros+re}}
 function pintaDisp(){const sa=fin.saldo,v=!!sa&&fin.colchon>0&&fm===today().slice(0,7);$('fdp').hidden=!v;if(!v)return;
   const M=today().slice(0,7),{pend,nom,d}=cuenta(M);
   $('fdl').textContent=d<0?'Te falta para el colchón':`Puedes gastar hasta el ${ultimo(M)}/${M.slice(5)}`;$('fdv').textContent=eur(Math.abs(d));$('fdv').className=d<0?'red':'';}
