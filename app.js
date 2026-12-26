@@ -341,8 +341,14 @@ function grafica(c,l,nombre){if(l.length<2){c.replaceChildren(el('p',{className:
     s('path',{d:l.map((x,i)=>(i?'L':'M')+pt(x)).join(''),fill:'none',stroke:'var(--link)','stroke-width':2,'stroke-linejoin':'round'}),
     ...l.map((x,i)=>{const ext=!i||i===l.length-1;return s('g',{},s('circle',{cx:X(x.d),cy:Y(x.v),r:ext?4:2,fill:'var(--link)'}),s('circle',{cx:X(x.d),cy:Y(x.v),r:8,fill:'transparent'}),s('title',{},dmy(x.d)+': '+eur(x.v)))}),
     txt(0,Y(l[0].v)+18,'start',eur(l[0].v)),txt(W,Y(u.v)-9,'end',eur(u.v)),txt(0,H-3,'start',dmy(l[0].d)),txt(W,H-3,'end',dmy(u.d))))}
+// Gastos programados sin pagar hasta la próxima nómina: fijos, previstos y lo apuntado a mano con fecha futura. El dinero que falta por entrar no cuenta
+function programado(){const hoy=today(),P=per(hoy),l=inM(P);
+  return(fin.fijos||[]).filter(f=>vig(f,P)).reduce((t,f)=>t+Math.max(0,Math.round(f.a*100)+tot(l.filter(x=>x.a<0&&x.c===f.c&&(!f.m||x.m===f.m)))),0)
+    -(fin.previstos||[]).filter(p=>pvPer(p)===P&&p.a<0&&!llego(p,l)).reduce((t,p)=>t+Math.round(p.a*100),0)
+    -tot(MAN.filter(x=>x.a<0&&isD(x.d)&&CAT[x.c]&&x.d>hoy&&per(x.d)===P))}
 function pintaSync(){$('fsy').hidden=false;$('fsb').disabled=sync.busy;
-  const sa=fin.saldo,ap=sa?sinCargar(today()):0;$('fsm').replaceChildren(...(sa?['En la cuenta ',el('strong',{textContent:eur(sa.c+ap)}),' · ']:[]),[fin.hasta?(sa?`a ${dmy(fin.hasta).slice(0,5)}${ap?' + apuntado':''}`:`Extracto hasta ${dmy(fin.hasta)}`):''].filter(Boolean).join(' · '));
+  const sa=fin.saldo,ap=sa?sinCargar(today()):0,al=fin.hasta?dmy(fin.hasta):'';
+  $('fsm').replaceChildren(...(sa?['En la cuenta ',el('strong',{textContent:eur(sa.c+ap)}),al?` · a ${al.slice(0,5)}${ap?' + apuntado':''}`:'',el('br'),'Saldo efectivo ',el('strong',{textContent:eur(sa.c+ap-programado())})]:[al&&`Extracto hasta ${al}`]));
   $('fse').textContent=[drv?.falta?`Faltan movimientos del ${dmy(drv.falta.desde)} al ${dmy(drv.falta.hasta)}.`:'',sync.st].filter(Boolean).join(' · ')}
 // Lo que se puede gastar para llegar al día 1 del mes siguiente con el colchón: saldo, menos lo que falta por pagar en el mes natural, más la nómina si aún no ha llegado este mes
 const esNom=x=>x.c==='nomina'&&x.a>0&&+x.d.slice(8)>=23,ultimo=m=>+iso(new Date(Date.UTC(+m.slice(0,4),+m.slice(5),0))).slice(8);
