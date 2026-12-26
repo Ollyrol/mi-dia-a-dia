@@ -74,7 +74,7 @@ $('file').onchange=async()=>{
 
 $('up').onclick=()=>move(-1);$('down').onclick=()=>move(1);
 $('del').onclick=async()=>{const b=books.find(x=>x.id===cur.id);if(!b)return;if(await run(()=>ref(b.id).delete())){const{id,...d}=b;gone=['books/'+id,d];toast('Libro borrado.',true)}};
-$('undo').onclick=()=>{if(!gone)return;const[p,d]=gone;gone=null;$('toast').hidden=true;run(()=>db.doc(p).set(d))};
+$('undo').onclick=()=>{if(!gone)return;const g=gone;gone=null;$('toast').hidden=true;run(()=>typeof g==='function'?g():db.doc(g[0]).set(g[1]))};
 $('add').onclick=()=>sec==='libros'?open(null):sec==='finanzas'?mopen(null):vopen(null);
 const SK='mislibros-';const keep=(k,v)=>{try{if(v===undefined)return localStorage.getItem(SK+k);localStorage.setItem(SK+k,v)}catch(e){return null}};
 $('sort').value=keep('sort')||'orden';if(!$('sort').value)$('sort').value='orden';
@@ -355,7 +355,7 @@ function pintaSem(){const hoy=today(),M=hoy.slice(0,7),v=!!fin.saldo&&fin.colcho
     const li=el('li',{className:(actual?'hoy':pasada?'old':'')+(pasado?' over':'')},el('span',{textContent:t}),el('strong',{},el('b',{textContent:e0(w.g)})),el('small',{textContent:`de ${e0(q)}`}),el('em',{},bar));
     li.setAttribute('aria-label',`${t} de ${mshort(fm)}: gastado ${e0(w.g)} de ${e0(q)} disponibles`);return li}))}
 // Previstos con fecha (d): cuentan en el mes de nómina y en el mes natural de esa fecha, y desaparecen cuando entra un cargo del mismo importe desde que se apuntaron (desde). Sin fecha, p es el mes
-const pvPer=v=>v.d?per(v.d):v.p,pvMes=v=>v.d?v.d.slice(0,7):v.p,llego=(v,l)=>v.d&&!v.m?MV.some(x=>x.a===Math.round(v.a*100)&&x.d>=v.desde):l.some(x=>x.c===v.c&&(!v.m||x.m===v.m));
+const pvPer=v=>v.d?per(v.d):v.p,pvMes=v=>v.d?v.d.slice(0,7):v.p,llego=(v,l)=>v.d&&!v.m?MV.some(x=>x.a===Math.round(v.a*100)&&x.d>=v.desde):l.some(x=>v.m?x.m===v.m:x.c===v.c);
 // Reembolso mensual de un fijo (f.r = {de, a}): se espera hasta que entra un ingreso de esa persona por ese importe
 const reembolso=(f,l)=>f.r&&!l.some(x=>x.m===f.r.de&&x.a===Math.round(f.r.a*100))?Math.round(f.r.a*100):0;
 const tot=l=>l.reduce((t,x)=>t+x.a,0);
@@ -364,6 +364,8 @@ function sums(l){const by={};for(const k in CAT)by[k]=tot(l.filter(x=>x.c===k));
 const FC=['alquiler','suscripciones','inversion'],vig=(f,m)=>f.desde<=m&&(!f.hasta||m<=f.hasta),isF=x=>FC.includes(x.c)||fin.fijos.some(f=>f.m===x.m&&f.c===x.c&&(!f.hasta||f.antes||vig(f,x.p)));
 const inM=m=>MV.filter(x=>x.p===m);
 const mrow=x=>el('li',{},el('button',{onclick:()=>mopen(x)},el('div',{},el('b',{textContent:x.m}),el('small',{textContent:dmy(x.d)+(x.man?' · apuntado a mano':'')})),el('strong',{className:x.a>0?'pos':'',textContent:(x.a>0?'+':'')+eur(x.a)})));
+// Un previsto apuntado se toca para cambiarlo o borrarlo; los que salen de un gasto fijo se cambian en la lista de fijos
+const prow=(x,n,t)=>x.v?el('li',{},el('button',{onclick:()=>popen(x.v)},el('div',{},el('span',{textContent:n}),el('small',{textContent:'Previsto'+(x.v.d?' · '+dmy(x.v.d):'')})),el('strong',{className:x.a>0&&!INC.includes(x.c)?'pos':'',textContent:t}))):line(n,t,'Previsto');
 const line=(a,b,c,p)=>el('li',{},el('span',{textContent:a},...(c?[el('small',{textContent:c})]:[])),el('strong',{className:p||'',textContent:b}));
 // Categoría en una línea, con + para desplegar sus gastos
 function grp(k,name,mid,val,cls,kids){
@@ -407,13 +409,13 @@ function fdraw(){
   // Mes
   const l=inM(fm),F=(fin.fijos||[]).filter(f=>vig(f,fm)),pagosDe=f=>l.filter(x=>x.a<0&&x.c===f.c&&(!f.m||x.m===f.m));
   // Previsión: en los meses con previstos se suma lo que falta por llegar; cada previsto desaparece cuando entra su movimiento real
-  const pv=fm>=cur?(fin.previstos||[]).filter(v=>pvPer(v)===fm):[],PR=pv.length?[...pv.filter(v=>!llego(v,l)).map(v=>({m:v.n,c:v.c,a:Math.round(v.a*100),prev:true})),...F.map(f=>({m:f.n,c:f.c,a:Math.min(0,-tot(pagosDe(f))-Math.round(f.a*100)),prev:true,fijo:true})).filter(x=>x.a),...F.filter(f=>reembolso(f,l)).map(f=>({m:`${f.r.de} (reembolso)`,c:'bizum',a:reembolso(f,l),prev:true}))]:[];
+  const pv=fm>=cur?(fin.previstos||[]).filter(v=>pvPer(v)===fm):[],PR=pv.length?[...pv.filter(v=>!llego(v,l)).map(v=>({m:v.n,...(SUB[v.c]?{c:SUB[v.c].de,sub:v.c}:{c:v.c}),a:Math.round(v.a*100),prev:true,v})),...F.map(f=>({m:f.n,c:f.c,a:Math.min(0,-tot(pagosDe(f))-Math.round(f.a*100)),prev:true,fijo:true})).filter(x=>x.a),...F.filter(f=>reembolso(f,l)).map(f=>({m:`${f.r.de} (reembolso)`,c:'bizum',a:reembolso(f,l),prev:true}))]:[];
   const lp=[...l,...PR],esF=x=>x.prev?!!x.fijo:isF(x),cuando=x=>x.prev?'Previsto':dmy(x.d),s=sums(lp),fx=-tot(lp.filter(esF)),re=s.ga-fx;
   $('mn').textContent=cap(mname(fm));$('mp').disabled=fm<=first;$('mx').disabled=fm>=last;
   $('mh').textContent=e0(s.ga);$('mh').dataset.l=`${PR.length?'Previsto':'Gastado'} en ${mname(fm).split(' ')[0]}`;$('mh').setAttribute('aria-label',`${PR.length?'Previsto':'Gastado'} en ${mshort(fm)}: ${e0(s.ga)}`);
   const rest=s.ah;
   $('mr').replaceChildren(s.inc?grp('ing','Ingresos','',eur(s.inc),'',()=>{const g={};for(const x of lp)if(INC.includes(x.c))(g[x.c==='nomina'?'Nómina':x.m]??=[]).push(x);
-    return Object.entries(g).sort((a,b)=>tot(b[1])-tot(a[1])).map(([n,h])=>h.length>1?grp('ing-'+n,n,pl(h.length,'cobro','cobros'),eur(tot(h)),'',()=>h.map(x=>line(x.m,eur(x.a),cuando(x)))):line(n,eur(tot(h)),cuando(h[0])))}):line('Ingresos',eur(s.inc)),line('Gastos fijos',eur(-fx)),line('Gastos variables',eur(-re)),el('li',{className:'ft'},el('span',{textContent:'Total'}),el('strong',{className:rest<0?'red':'',textContent:eur(rest),ariaLabel:(rest<0?'Falta ':'Disponible ')+eur(Math.abs(rest))})));
+    return Object.entries(g).sort((a,b)=>tot(b[1])-tot(a[1])).map(([n,h])=>h.length>1?grp('ing-'+n,n,pl(h.length,'cobro','cobros'),eur(tot(h)),'',()=>h.map(x=>x.prev?prow(x,x.m,eur(x.a)):line(x.m,eur(x.a),cuando(x)))):h[0].prev?prow(h[0],n,eur(h[0].a)):line(n,eur(tot(h)),cuando(h[0])))}):line('Ingresos',eur(s.inc)),line('Gastos fijos',eur(-fx)),line('Gastos variables',eur(-re)),el('li',{className:'ft'},el('span',{textContent:'Total'}),el('strong',{className:rest<0?'red':'',textContent:eur(rest),ariaLabel:(rest<0?'Falta ':'Disponible ')+eur(Math.abs(rest))})));
   const G={},used=new Set();for(const f of F){const h=pagosDe(f),p=-tot(h);h.forEach(x=>used.add(x));const ok=p>=Math.round(f.a*100);(G[f.c]??=[]).push({n:cuotas(f,fm,ok),a:f.a,h,p,ok})}
   // Pagos fijos que no están en la lista de fijos (meses anteriores, por ejemplo)
   for(const x of l)if(isF(x)&&!used.has(x))(G[x.c]??=[]).push({n:x.m,a:-x.a/100,h:[x],p:-x.a,ok:true});
@@ -423,7 +425,7 @@ function fdraw(){
   $('mfs').hidden=!Object.keys(G).length;$('fe1').hidden=!F.length;
   $('mf').replaceChildren(...Object.keys(CAT).filter(c=>G[c]).sort(porImporte('of',c=>gs(G[c]))).map(c=>{const g=G[c],n=g.filter(x=>x.ok).length;
     return grp('f-'+c,CAT[c],n===g.length?'Pagado':n?`${n} de ${g.length}`:'Pendiente',eF(gs(g)),'',()=>porNombre('f-'+c,'of',g,x=>x.n,x=>x.a,({n,a,h,p,ok})=>line(n,eF(a),ok?dmy(h.at(-1).d):p>0?`Van ${eur(p)}`:'Pendiente'),t=>[eF(t),'']))}),gtot(eF(Object.values(G).reduce((t,g)=>t+gs(g),0))));
-  const V=lp.filter(x=>VAR.includes(x.c)&&!esF(x)),mas=a=>a>0?'+'+eur(a):eur(-a),pago=x=>x.prev?line(x.m,mas(x.a),'Previsto'):el('li',{},el('button',{onclick:()=>mopen(x)},el('div',{},el('span',{textContent:x.m}),el('small',{textContent:dmy(x.d)})),el('strong',{className:x.a>0?'pos':'',textContent:mas(x.a)}))),nombres=(k,xs)=>porNombre(k,null,xs,x=>x.m,x=>-x.a,pago,t=>[mas(-t),t<0?'pos':'']);
+  const V=lp.filter(x=>VAR.includes(x.c)&&!esF(x)),mas=a=>a>0?'+'+eur(a):eur(-a),pago=x=>x.prev?prow(x,x.m,mas(x.a)):el('li',{},el('button',{onclick:()=>mopen(x)},el('div',{},el('span',{textContent:x.m}),el('small',{textContent:dmy(x.d)})),el('strong',{className:x.a>0?'pos':'',textContent:mas(x.a)}))),nombres=(k,xs)=>porNombre(k,null,xs,x=>x.m,x=>-x.a,pago,t=>[mas(-t),t<0?'pos':'']);
   $('mc').replaceChildren(...VAR.map(k=>({k,g:V.filter(x=>x.c===k)})).filter(x=>x.g.length).sort(porImporte('ov',x=>-tot(x.g))).map(({k,g})=>grp('m-'+k,CAT[k],g.every(x=>x.prev)?'Previsto':pl(g.length,'pago','pagos'),mas(tot(g)),tot(g)>0?'pos':'',()=>[...Object.keys(SUB).filter(u=>g.some(x=>x.sub===u)).map(u=>{const h=g.filter(x=>x.sub===u);return grp('m-'+k+'-'+u,SUB[u].n,pl(h.length,'pago','pagos'),mas(tot(h)),tot(h)>0?'pos':'',()=>nombres('m-'+k+'-'+u,h))}),...nombres('m-'+k,g.filter(x=>!x.sub))]))
     ,V.length?gtot(mas(tot(V))):el('li',{className:'st',textContent:'Aún no hay gastos variables este mes.'}));
   plegado(s,fx,re,lp,V);for(const t of $('mr').querySelectorAll(':scope>li>button,:scope>li>.sub2>li>button')){const k=t.dataset.k;if(MI[k])t.prepend(mic(k));else if(/^[fm]-[a-z]+$/.test(k||''))t.prepend(mic(k.slice(2)))}
@@ -448,18 +450,26 @@ const signo=v=>{mv.s=v;for(const b of $('mk').children)b.setAttribute('aria-pres
 function mopen(x,k){
   mv={x:x||null,s:-1};const bank=x&&!x.man;$('mdt').textContent=bank?x.m:x?'Editar apunte':'Añadir movimiento';
   $('mdi').hidden=!bank;if(bank)$('mdi').replaceChildren(el('b',{textContent:(x.a>0?'+':'')+eur(x.a)}),dmy(x.d));
-  $('mman').hidden=!!bank;$('mdr').hidden=!bank;$('mdel').hidden=!x?.man;$('mdall').checked=!!k?.all;if(bank)$('mdr').lastElementChild.textContent=`Cambiar todos los de «${x.m}», también los futuros`;
+  $('mman').hidden=!!bank;for(const i of ['mk','mdd','mdc'])$(i).closest('label,fieldset').hidden=false;$('mdr').hidden=!bank;$('mdel').hidden=!x?.man;$('mdall').checked=!!k?.all;if(bank)$('mdr').lastElementChild.textContent=`Cambiar todos los de «${x.m}», también los futuros`;
   $('mdc').replaceChildren(...Object.entries(CAT).flatMap(([v,t])=>[[v,t],...Object.entries(SUB).filter(([,u])=>u.de===v).map(([w,u])=>[w,`${t}: ${u.n.toLowerCase()}`])]).map(([v,t])=>el('option',{value:v,textContent:t})));
   const f=k?.f??{mdn:x?.m??'',mda:x?String(Math.abs(x.a)/100).replace('.',','):'',mdd:x?.d??(per(today())===fm?today():ini(fm)),mdc:x?.sub??x?.c??'otros'};MF.forEach(i=>$(i).value=f[i]??'');signo(k?.s??(x?.a>0?1:-1));pop($('mdlg'))}
+// El mismo diálogo, para un gasto previsto. Sin fecha ni comercio (la nómina) vale para todo el mes: solo se cambian el concepto y el importe
+function popen(v){mopen(null);mv.p=v;$('mdt').textContent='Editar previsto';$('mdel').hidden=false;for(const i of ['mk','mdd','mdc'])$(i).closest('label,fieldset').hidden=!v.d&&!v.m;
+  for(const o of [...$('mdc').options])if(FC.includes(o.value))o.remove();
+  $('mdn').value=v.n;$('mda').value=String(Math.abs(v.a)).replace('.',',');$('mdd').value=v.d||'';$('mdc').value=v.c;signo(v.a>0?1:-1)}
+const conPrevisto=f=>{const k=JSON.stringify(mv.p),i=fin.previstos.findIndex(y=>JSON.stringify(y)===k);if(i<0)throw Error('previsto');const l=[...fin.previstos];f(l,i);return db.doc('ajustes/finanzas').update({previstos:l})};
 $('mk').onclick=e=>{const v=+e.target.dataset.s;if(!v)return;signo(v);if(v>0&&!INC.includes($('mdc').value))$('mdc').value='bizum';if(v<0&&INC.includes($('mdc').value))$('mdc').value='otros'};
 const num=t=>{t=t.trim().replace(/\s|€/g,'');if(t.includes(','))t=t.replace(/\./g,'').replace(',','.');return /^\d+(\.\d{1,2})?$/.test(t)?+t:NaN};
 const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 $('mform').onsubmit=e=>{e.preventDefault();const x=mv.x,c=$('mdc').value;
   if(x&&!x.man)return run(async()=>{if($('mdall').checked){const r=reglas.find(r=>r.m===x.m);await db.doc('reglas/'+(r?.id||'r'+nid())).set({m:x.m,c});for(const o of cambios.filter(o=>MV.some(y=>y.i===o.id&&y.m===x.m)))await db.doc('cambios/'+o.id).delete()}else await db.doc('cambios/'+x.i).set({c})});
   const a=num($('mda').value),v={m:$('mdn').value.trim(),a:Math.round(a*100)*mv.s,d:$('mdd').value,c};
-  if(!v.m)return bad('mdlg','Escribe el concepto.');if(!(a>0))return bad('mdlg','Escribe el importe solo con números, por ejemplo 12,50.');if(!isD(v.d))return bad('mdlg','Elige la fecha.');
+  if(!v.m)return bad('mdlg','Escribe el concepto.');if(!(a>0))return bad('mdlg','Escribe el importe solo con números, por ejemplo 12,50.');if(!isD(v.d)&&(!mv.p||mv.p.d))return bad('mdlg','Elige la fecha.');
+  if(mv.p){if(v.d&&per(v.d)<per(today()))return bad('mdlg','Elige una fecha de este mes o posterior.');
+    return run(async()=>{await conPrevisto((l,i)=>{l[i]={...l[i],n:v.m,a:v.a/100,c,...(v.d?{d:v.d}:{})}});if(v.d){fm=per(v.d);fdraw()}})}
   run(async()=>{await db.doc('manual/'+(x?.i||'n'+nid())).set(v);fm=per(v.d);fdraw()})};
-$('mdel').onclick=async()=>{const x=manual.find(y=>y.id===mv.x?.i);if(!x)return;if(await run(()=>db.doc('manual/'+x.id).delete())){const{id,...d}=x;gone=['manual/'+id,d];toast('Apunte borrado.',true)}};
+$('mdel').onclick=async()=>{if(mv.p){const v=mv.p;if(await run(()=>conPrevisto((l,i)=>l.splice(i,1)))){gone=()=>db.doc('ajustes/finanzas').update({previstos:[...fin.previstos,v]});toast('Previsto borrado.',true)}return}
+  const x=manual.find(y=>y.id===mv.x?.i);if(!x)return;if(await run(()=>db.doc('manual/'+x.id).delete())){const{id,...d}=x;gone=['manual/'+id,d];toast('Apunte borrado.',true)}};
 const bvals=()=>Object.fromEntries([...$('bdlg').querySelectorAll('input')].map(i=>[i.id,i.value]));
 function bsum(){const f=[...$('bdlg').querySelectorAll('input')].reduce((s,i)=>s+(fin.fijos[+i.id.slice(3)]?.hasta?0:num(i.value)||0),0);$('bs').replaceChildren(el('b',{textContent:`${eF(f)} al mes`}),'Inversión incluida. Los pagos de un solo mes no se suman.')}
 function bopen(k){const r=(id,n,v)=>el('label',{className:'lim'},el('span',{textContent:n}),el('input',{id,inputMode:'decimal',autocomplete:'off',value:k?.[id]??String(v).replace('.',',')}));
